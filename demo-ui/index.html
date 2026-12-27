@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Q6: All-Pairs Shortest Paths — City Traffic Network Demo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-badge" aria-hidden="true">Q6</div>
+      <div class="brand-copy">
+        <h1>City Traffic Network &mdash; All-Pairs Shortest Paths</h1>
+        <p class="subtitle">Floyd-Warshall Interactive Visualizer &bull; Matches <code>traffic_apsp.c</code> (O(V&sup3;) time, O(V&sup2;) space)</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="preset-group" role="group" aria-label="Dataset Presets">
+        <button type="button" class="preset-btn active" data-preset="normal">Bengaluru Normal</button>
+        <button type="button" class="preset-btn" data-preset="dead_end">Dead End &amp; Isolated</button>
+        <button type="button" class="preset-btn" data-preset="negative_cycle">Negative Cycle</button>
+      </div>
+
+      <div class="action-group">
+        <button type="button" id="btn-edit-graph" class="btn btn-outline" title="Add or edit junctions and directed roads">
+          Edit Graph
+        </button>
+        <button type="button" id="btn-viva-mode" class="btn btn-viva" title="Toggle side-by-side projector view (shortcut: V)">
+          Viva Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <div id="highlight-banner" class="highlight-banner hidden" role="note"></div>
+
+  <main class="workspace">
+    <!-- Left Column: Interactive Graph + Legend + Playback + Narration + Route Query -->
+    <section class="panel graph-panel" aria-label="Interactive Traffic Graph">
+      <div class="panel-header">
+        <div>
+          <h2>Interactive Traffic Network</h2>
+          <p class="panel-hint edit-only">Drag junctions to reposition &bull; Click a matrix cell to trace its route</p>
+        </div>
+        <div class="panel-tools">
+          <div class="view-toggle" role="group" aria-label="Canvas display mode">
+            <button type="button" class="view-btn active" data-view="map">Map View</button>
+            <button type="button" class="view-btn" data-view="classic">Classic Graph</button>
+          </div>
+          <span id="graph-stats-pill" class="graph-stats-pill">5 junctions &bull; 10 roads</span>
+        </div>
+      </div>
+
+      <div class="canvas-wrap map-mode" id="canvas-wrap">
+        <svg id="graph-svg" viewBox="0 0 820 450" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Directed weighted city traffic graph">
+          <defs>
+            <marker id="arrow-default" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#475569"></path>
+            </marker>
+            <marker id="arrow-fast" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#0d9488"></path>
+            </marker>
+            <marker id="arrow-mod" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#d97706"></path>
+            </marker>
+            <marker id="arrow-slow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9.5" markerHeight="9.5" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#e11d48"></path>
+            </marker>
+            <marker id="arrow-ik" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9.5" markerHeight="9.5" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#2563eb"></path>
+            </marker>
+            <marker id="arrow-kj" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9.5" markerHeight="9.5" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#7c3aed"></path>
+            </marker>
+            <marker id="arrow-path" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#059669"></path>
+            </marker>
+            <marker id="arrow-neg" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9.5" markerHeight="9.5" orient="auto-start-reverse">
+              <path d="M1,1.5 L11,6 L1,10.5 L3.2,6 z" fill="#dc2626"></path>
+            </marker>
+          </defs>
+          <g id="svg-map-bg"></g>
+          <g id="svg-edge-casings"></g>
+          <g id="svg-edges"></g>
+          <g id="svg-flow-dots"></g>
+          <g id="svg-edge-labels"></g>
+          <g id="svg-nodes"></g>
+        </svg>
+      </div>
+
+      <!-- Plain-English Floating Legend Below Canvas -->
+      <div class="floating-legend" aria-label="Graph color legend">
+        <span class="legend-item"><i class="dot dot-k"></i>Intermediate k</span>
+        <span class="legend-item"><i class="line line-fast"></i>Fast (&lt;14m)</span>
+        <span class="legend-item"><i class="line line-mod"></i>Moderate</span>
+        <span class="legend-item"><i class="line line-slow"></i>Slow / congested</span>
+        <span class="legend-item"><i class="line line-ik"></i>Leg (i &rarr; k)</span>
+        <span class="legend-item"><i class="line line-kj"></i>Leg (k &rarr; j)</span>
+        <span class="legend-item"><i class="line line-path"></i>Shortest path</span>
+        <span class="legend-item"><i class="dot dot-dead"></i>Dead end / Isolated</span>
+        <span class="legend-item"><i class="dot dot-neg"></i>Negative cycle</span>
+      </div>
+
+      <!-- Floyd-Warshall Playback Controls -->
+      <div class="playback-bar">
+        <div class="playback-buttons">
+          <button type="button" id="btn-reset" class="btn btn-icon" title="Reset to Initial Matrix">&#9198; Reset</button>
+          <button type="button" id="btn-prev" class="btn btn-icon" title="Previous k step (Left Arrow)">&#9664; Back</button>
+          <button type="button" id="btn-play" class="btn btn-primary" title="Play / Pause (Space)">&#9654; Play</button>
+          <button type="button" id="btn-next" class="btn btn-icon" title="Next k step (Right Arrow)">Next (k) &#9654;</button>
+          <button type="button" id="btn-final" class="btn btn-icon" title="Jump to Final Result">Final &#9197;</button>
+        </div>
+
+        <div class="playback-meta">
+          <label class="speed-control" for="speed-select">
+            <span>Speed</span>
+            <select id="speed-select">
+              <option value="2200">0.5&times;</option>
+              <option value="1400" selected>1&times;</option>
+              <option value="850">1.5&times;</option>
+              <option value="480">2&times;</option>
+            </select>
+          </label>
+          <div id="step-indicator" class="step-pill">Initial State</div>
+        </div>
+      </div>
+
+      <!-- Concise 1-Line Live Narration Strip -->
+      <div id="narration-strip" class="narration-strip" aria-live="polite"></div>
+
+      <!-- Route Reconstruction Query Bar -->
+      <div class="query-card">
+        <div class="query-header">
+          <h3>Shortest Route Query (<code>next[][]</code> reconstruction)</h3>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-highlight-query" checked>
+            <span>Highlight on graph</span>
+          </label>
+        </div>
+        <div class="query-controls">
+          <label class="query-field">
+            <span>From</span>
+            <select id="query-from"></select>
+          </label>
+          <button type="button" id="btn-swap-query" class="btn btn-outline btn-swap" title="Swap source and destination">&#8644;</button>
+          <label class="query-field">
+            <span>To</span>
+            <select id="query-to"></select>
+          </label>
+        </div>
+        <div id="query-result" class="query-result"></div>
+      </div>
+    </section>
+
+    <!-- Right Column: Q6 Answers & Rubric Panel -->
+    <section class="panel rubric-panel" aria-label="Q6 Answers and Rubric">
+      <div class="panel-header rubric-header">
+        <div>
+          <h2>Q6 Answers &amp; Rubric</h2>
+          <p class="panel-hint edit-only">Always synced to the active dataset and step</p>
+        </div>
+        <div class="tab-bar" role="tablist" aria-label="Rubric sections">
+          <button type="button" class="tab-btn active" data-tab="all" role="tab" aria-selected="true">All</button>
+          <button type="button" class="tab-btn" data-tab="q1" role="tab" aria-selected="false">Q1 Matrix</button>
+          <button type="button" class="tab-btn" data-tab="q2" role="tab" aria-selected="false">Q2 Logic</button>
+          <button type="button" class="tab-btn" data-tab="q3" role="tab" aria-selected="false">Q3 Final</button>
+          <button type="button" class="tab-btn" data-tab="q4" role="tab" aria-selected="false">Q4 Unreach.</button>
+        </div>
+      </div>
+
+      <div id="rubric-cards" class="rubric-cards">
+        <!-- Q1: Adjacency Matrix Representation -->
+        <article class="rubric-card" data-card="q1">
+          <div class="card-head">
+            <span class="q-badge">Q1</span>
+            <h3>Initial Adjacency Matrix</h3>
+          </div>
+          <p class="card-desc">
+            Direct travel times in minutes. Diagonal is <code>0</code>, missing roads are <code>INF</code>, and duplicate roads keep the shortest weight.
+          </p>
+          <div id="q1-meta" class="meta-chips"></div>
+          <div id="q1-matrix" class="matrix-scroll"></div>
+          <details class="code-details">
+            <summary>View C11 code snippet (<code>traffic_apsp.c:14&ndash;21, 158&ndash;175</code>)</summary>
+            <div class="code-box">
+              <button type="button" class="btn-copy" data-copy-target="snippet-q1">Copy</button>
+              <pre id="snippet-q1"><code class="code-c"><span class="tok-kw">typedef struct</span> {
+    <span class="tok-ty">int</span> V;
+    <span class="tok-ty">char</span> (*names)[<span class="tok-mc">MAX_NAME_LEN</span>];
+    <span class="tok-ty">long long</span> *adj;
+    <span class="tok-ty">long long</span> *dist;
+    <span class="tok-ty">int</span> *next;
+    <span class="tok-ty">unsigned char</span> *has_edge;
+} <span class="tok-ty">TrafficGraph</span>;
+
+<span class="tok-cm">/* Keep minimum weight for duplicate parallel roads. */</span>
+<span class="tok-kw">if</span> (g-&gt;has_edge[pos]) {
+    <span class="tok-kw">if</span> (w &lt; g-&gt;adj[pos]) {
+        g-&gt;adj[pos] = w;
+        g-&gt;dist[pos] = w;
+        g-&gt;next[pos] = v;
+        duplicates_replaced++;
+    } <span class="tok-kw">else</span> {
+        duplicates_ignored++;
+    }
+} <span class="tok-kw">else</span> {
+    g-&gt;has_edge[pos] = <span class="tok-nm">1</span>;
+    <span class="tok-kw">if</span> (w &lt; g-&gt;adj[pos]) {
+        g-&gt;adj[pos] = w;
+        g-&gt;dist[pos] = w;
+        g-&gt;next[pos] = v;
+    }
+}</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <!-- Q2: Floyd-Warshall Implementation -->
+        <article class="rubric-card" data-card="q2">
+          <div class="card-head">
+            <span class="q-badge">Q2</span>
+            <h3>Floyd-Warshall Algorithm</h3>
+            <span id="q2-k-badge" class="stage-badge stage-k">k = &ndash;</span>
+          </div>
+          <div class="formula-box">
+            <code>dist[i][j] = min(dist[i][j], dist[i][k] + dist[k][j])</code>
+            <span class="formula-sub">When shorter: <code>next[i][j] = next[i][k]</code></span>
+          </div>
+          <div class="complexity-row">
+            <span class="stat-badge"><strong>Time:</strong> O(V&sup3;)</span>
+            <span class="stat-badge"><strong>Space:</strong> O(V&sup2;)</span>
+            <span class="stat-badge"><strong>INF:</strong><span>10<sup>9</sup></span>(overflow-safe)</span>
+          </div>
+          <p class="card-desc compact-desc">
+            Skips <code>INF</code> entries and checks <code>can_add_safely()</code> before adding so no fake path or signed overflow can happen.
+          </p>
+          <div id="q2-updates" class="updates-list"></div>
+          <details class="code-details">
+            <summary>View C11 code snippet (<code>traffic_apsp.c:87&ndash;95, 193&ndash;224</code>)</summary>
+            <div class="code-box">
+              <button type="button" class="btn-copy" data-copy-target="snippet-q2">Copy</button>
+              <pre id="snippet-q2"><code class="code-c"><span class="tok-kw">static</span> <span class="tok-ty">int</span> <span class="tok-fn">can_add_safely</span>(<span class="tok-ty">long long</span> a, <span class="tok-ty">long long</span> b) {
+    <span class="tok-kw">if</span> (b &gt; <span class="tok-nm">0</span> &amp;&amp; a &gt; <span class="tok-mc">LLONG_MAX</span> - b) <span class="tok-kw">return</span> <span class="tok-nm">0</span>;
+    <span class="tok-kw">if</span> (b &lt; <span class="tok-nm">0</span> &amp;&amp; a &lt; <span class="tok-mc">LLONG_MIN</span> - b) <span class="tok-kw">return</span> <span class="tok-nm">0</span>;
+    <span class="tok-kw">return</span> <span class="tok-nm">1</span>;
+}
+
+<span class="tok-kw">static</span> <span class="tok-ty">void</span> <span class="tok-fn">floyd_warshall</span>(<span class="tok-ty">TrafficGraph</span> *g) {
+    <span class="tok-ty">int</span> n = g-&gt;V;
+    <span class="tok-kw">for</span> (<span class="tok-ty">int</span> k = <span class="tok-nm">0</span>; k &lt; n; k++) {
+        <span class="tok-kw">for</span> (<span class="tok-ty">int</span> i = <span class="tok-nm">0</span>; i &lt; n; i++) {
+            <span class="tok-ty">long long</span> dik = g-&gt;dist[<span class="tok-mc">IDX</span>(i, k, n)];
+            <span class="tok-kw">if</span> (dik == <span class="tok-mc">INF</span>) <span class="tok-kw">continue</span>;
+            <span class="tok-kw">for</span> (<span class="tok-ty">int</span> j = <span class="tok-nm">0</span>; j &lt; n; j++) {
+                <span class="tok-ty">long long</span> dkj = g-&gt;dist[<span class="tok-mc">IDX</span>(k, j, n)];
+                <span class="tok-kw">if</span> (dkj == <span class="tok-mc">INF</span> || !<span class="tok-fn">can_add_safely</span>(dik, dkj)) <span class="tok-kw">continue</span>;
+                <span class="tok-ty">long long</span> candidate = dik + dkj;
+                <span class="tok-ty">size_t</span> ij = <span class="tok-mc">IDX</span>(i, j, n);
+                <span class="tok-kw">if</span> (candidate &lt; g-&gt;dist[ij]) {
+                    g-&gt;dist[ij] = candidate;
+                    g-&gt;next[ij] = g-&gt;next[<span class="tok-mc">IDX</span>(i, k, n)];
+                }
+            }
+        }
+    }
+}</code></pre>
+            </div>
+          </details>
+        </article>
+
+        <!-- Q3: Final Shortest-Distance Matrix -->
+        <article class="rubric-card" data-card="q3">
+          <div class="card-head">
+            <span class="q-badge">Q3</span>
+            <h3 id="q3-title">Final Shortest-Distance Matrix</h3>
+            <span id="q3-stage-badge" class="stage-badge">Final</span>
+          </div>
+          <div id="q3-neg-alert" class="neg-alert hidden" role="alert"></div>
+          <p class="card-desc">
+            <span class="mini-pill pill-green">Improved detour</span> beats initial road &bull; <span class="mini-pill pill-inf">INF</span> = unreachable &bull; hover highlights row &amp; column.
+          </p>
+          <div id="q3-matrix" class="matrix-scroll"></div>
+        </article>
+
+        <!-- Q4: Unreachable Junction Pairs -->
+        <article class="rubric-card" data-card="q4">
+          <div class="card-head">
+            <span class="q-badge">Q4</span>
+            <h3>Unreachable Junction Pairs</h3>
+            <span id="q4-count-badge" class="stage-badge">0 pairs</span>
+          </div>
+          <p class="card-desc">
+            Directed pairs (<code>i &ne; j</code>) with no valid route. Separates <strong>isolated junctions</strong> from <strong>one-way dead ends</strong>.
+          </p>
+          <div id="q4-list" class="unreachable-list"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Edit Graph Modal -->
+  <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="modal-title">Edit City Traffic Network</h2>
+        <button type="button" id="btn-close-modal" class="btn-close" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-mtab="roads">Directed Roads</button>
+        <button type="button" class="modal-tab" data-mtab="junctions">Junctions</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="mtab-roads" class="mtab-pane">
+          <form id="form-add-road" class="editor-form">
+            <label>
+              <span>From</span>
+              <select id="road-from"></select>
+            </label>
+            <label>
+              <span>To</span>
+              <select id="road-to"></select>
+            </label>
+            <label>
+              <span>Weight (min)</span>
+              <input id="road-weight" type="number" step="1" required placeholder="e.g. 12">
+            </label>
+            <button type="submit" class="btn btn-primary">Add / Keep Min</button>
+          </form>
+          <p class="form-note">Duplicate parallel roads keep the smaller weight, matching <code>traffic_apsp.c</code>.</p>
+          <div id="roads-list" class="editor-list"></div>
+        </div>
+
+        <div id="mtab-junctions" class="mtab-pane hidden">
+          <form id="form-add-junction" class="editor-form">
+            <label class="grow">
+              <span>Junction Name</span>
+              <input id="junction-name" type="text" maxlength="63" required placeholder="e.g. Hebbal">
+            </label>
+            <button type="submit" class="btn btn-primary">Add Junction</button>
+          </form>
+          <div id="junctions-list" class="editor-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

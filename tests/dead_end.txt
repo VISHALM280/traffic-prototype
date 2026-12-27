@@ -1,0 +1,11 @@
+5
+Majestic
+Indiranagar
+Whitefield
+DeadEnd_CulDeSac
+Isolated_Depot
+4
+0 1 15
+1 0 18
+1 2 25
+2 3 7
